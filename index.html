@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business Financial Dashboard</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:#f3f5f8;color:#1c2530}
+header{background:#12355b;color:#fff;padding:18px 16px}
+header h1{margin:0;font-size:1.4rem}
+nav{display:flex;flex-wrap:wrap;gap:4px;background:#0d2844;padding:6px 16px}
+nav button{background:none;color:#cfe0f3;border:0;padding:10px 14px;cursor:pointer;border-radius:6px}
+nav button.on{background:#fff;color:#12355b;font-weight:600}
+main{max-width:1000px;margin:auto;padding:16px}
+section{display:none}section.on{display:block}
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 1px 4px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+label{display:block;font-size:.82rem;color:#4a5768}
+input,select{width:100%;padding:8px;margin-top:3px;border:1px solid #c5ceda;border-radius:6px;font:inherit}
+button.act{background:#1769aa;color:#fff;border:0;padding:10px 16px;border-radius:6px;cursor:pointer;margin:4px 4px 4px 0}
+button.alt{background:#e4eaf2;color:#12355b}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{border:1px solid #dde3ec;padding:7px;text-align:right}
+th{background:#eef2f7}td:first-child,th:first-child{text-align:left}
+.kpi{background:#eef5fc;border-radius:8px;padding:12px}
+.kpi b{display:block;font-size:1.3rem;color:#12355b}
+.good{border-left:5px solid #1e8e4e}.bad{border-left:5px solid #c0392b}.mid{border-left:5px solid #d68910}
+.err{color:#c0392b;font-weight:600}
+.note{font-size:.8rem;color:#667}
+@media print{nav,button{display:none}}
+</style>
+</head>
+<body>
+<header><h1>Business Financial Dashboard</h1><div>Cost of Capital · Capital Budgeting · Working Capital</div></header>
+<nav>
+<button class="on" data-t="t1">1. Cost of Capital</button>
+<button data-t="t2">2. Capital Budgeting</button>
+<button data-t="t3">3. Working Capital</button>
+<button data-t="t4">4. Sustainability</button>
+</nav>
+<main>
+
+<section id="t1" class="on">
+<div class="card">
+<label style="max-width:220px">Corporate tax rate (%)<input id="tax" type="number" value="25"></label>
+<p class="note">Choose a source, classify it, then fill in its details. Amount raised is used as the weight (enter all book values or all market values).</p>
+</div>
+<div id="sources"></div>
+<button class="act alt" onclick="addSource()">+ Add source</button>
+<button class="act" onclick="calcWACC()">Calculate WACC</button>
+<div id="out1"></div>
+</section>
+
+<section id="t2">
+<div class="card"><div class="grid">
+<label>Initial investment (₹)<input id="inv" type="number" value="1000000"></label>
+<label>Salvage value (₹)<input id="sal" type="number" value="100000"></label>
+<label>Discount rate (%)<input id="rate" type="number" value="12"></label>
+<label>Number of years<input id="yrs" type="number" min="1" max="30" value="5"></label>
+<label>Maximum acceptable payback (years)<input id="maxpb" type="number" value="4"></label>
+<label>Target ARR (%)<input id="tarr" type="number" value="15"></label>
+</div>
+<p class="note">Enter after-tax operating cash flows, excluding salvage (it is added to the final year). ARR assumes straight-line depreciation.</p>
+<div class="grid" id="flows"></div>
+<button class="act alt" onclick="useWACC()">Use WACC from Tab 1</button>
+<button class="act" onclick="calcCB()">Evaluate project</button>
+</div>
+<div id="out2"></div>
+</section>
+
+<section id="t3">
+<div class="card"><h3>Annual figures (₹)</h3><div class="grid" id="annual"></div>
+<h3>Average balances (₹)</h3><div class="grid" id="bal"></div>
+<h3>Targets (days) and assumptions</h3><div class="grid" id="tgt"></div>
+<button class="act" onclick="calcWC()">Analyse working capital</button>
+</div>
+<div id="out3"></div>
+</section>
+
+<section id="t4">
+<div class="card"><h3>Improving sustainability</h3><ul>
+<li>Keep a balanced debt-equity mix and check that operating profit comfortably covers interest.</li>
+<li>Include energy, water and waste savings in project cash flows when appraising capital expenditure.</li>
+<li>Consider solar power and energy-efficient machinery, and compare any green loan terms with ordinary borrowing.</li>
+<li>Reduce scrap and obsolete stock through demand forecasting and recycling.</li>
+<li>Build a cash reserve and avoid funding long-term assets with short-term debt.</li>
+</ul></div>
+<div class="card"><h3>Responsible business practices</h3><ul>
+<li>Pay suppliers on agreed dates, especially micro and small enterprises (check MSMED Act time limits).</li>
+<li>Provide fair wages, workplace safety and employee training.</li>
+<li>Keep transparent accounts, timely tax compliance and independent review.</li>
+<li>Screen suppliers for labour and environmental standards.</li>
+<li>Track a few measures each year: energy per unit, waste recycled, safety incidents, supplier payment days.</li>
+</ul></div>
+</section>
+<button class="act alt" onclick="print()">Print / Save as PDF</button>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const num=v=>v===''?NaN:Number(v);
+const pct=x=>(x*100).toFixed(2)+'%';
+const rs=x=>'₹'+Math.round(x).toLocaleString('en-IN');
+let lastWACC=null;
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button,section').forEach(e=>e.classList.remove('on'));
+  b.classList.add('on');$(b.dataset.t).classList.add('on');
+});
+
+/* ---------- Tab 1 ---------- */
+const TYPES={
+ eq_div:{n:'Equity shares (dividend growth)',c:'Equity',f:{d1:['Expected dividend D1 / share',5],p:['Market price / share',100],g:['Growth rate %',6],fl:['Flotation cost / share',0]}},
+ eq_capm:{n:'Equity shares (CAPM)',c:'Equity',f:{rf:['Risk-free rate %',7],beta:['Beta',1.2],rm:['Market return %',13]}},
+ eq_ep:{n:'Equity shares (earnings yield)',c:'Equity',f:{eps:['Earnings per share',12],p:['Market price / share',100]}},
+ re:{n:'Retained earnings',c:'Equity',f:{d1:['Expected dividend D1 / share',5],p:['Market price / share',100],g:['Growth rate %',6]}},
+ pref_i:{n:'Preference shares (irredeemable)',c:'Preference',f:{fv:['Face value',100],dr:['Dividend rate %',10],p:['Net issue price',95]}},
+ pref_r:{n:'Preference shares (redeemable)',c:'Preference',f:{fv:['Face value',100],dr:['Dividend rate %',10],p:['Net issue price',95],rv:['Redemption value',100],n:['Years to redemption',10]}},
+ deb_i:{n:'Debentures / bonds (irredeemable)',c:'Debt',f:{fv:['Face value',100],ir:['Coupon rate %',9],p:['Net issue price',98]}},
+ deb_r:{n:'Debentures / bonds (redeemable)',c:'Debt',f:{fv:['Face value',100],ir:['Coupon rate %',9],p:['Net issue price',96],rv:['Redemption value',100],n:['Years to redemption',8]}},
+ loan:{n:'Term loan / bank loan',c:'Debt',f:{ir:['Interest rate %',11]}}
+};
+function cost(type,v,t){
+  const T=t/100;
+  switch(type){
+    case 'eq_div':return v.d1/(v.p-v.fl)+v.g/100;
+    case 're':return v.d1/v.p+v.g/100;
+    case 'eq_capm':return (v.rf+v.beta*(v.rm-v.rf))/100;
+    case 'eq_ep':return v.eps/v.p;
+    case 'pref_i':return v.fv*v.dr/100/v.p;
+    case 'pref_r':return (v.fv*v.dr/100+(v.rv-v.p)/v.n)/((v.rv+v.p)/2);
+    case 'deb_i':return v.fv*v.ir/100*(1-T)/v.p;
+    case 'deb_r':return (v.fv*v.ir/100*(1-T)+(v.rv-v.p)/v.n)/((v.rv+v.p)/2);
+    case 'loan':return v.ir/100*(1-T);
+  }
+}
+function addSource(type='eq_div',amt=500000,cls=''){
+  const d=document.createElement('div');d.className='card src';
+  d.innerHTML=`<div class="grid">
+  <label>Source of capital<select class="type">${Object.entries(TYPES).map(([k,o])=>`<option value="${k}">${o.n}</option>`).join('')}</select></label>
+  <label>Classify as<select class="cls"><option value="">-- select --</option><option>Equity</option><option>Preference</option><option>Debt</option></select></label>
+  <label>Amount raised (₹)<input class="amt" type="number" value="${amt}"></label></div>
+  <div class="grid fields" style="margin-top:10px"></div><button class="act alt">Remove</button>`;
+  const sel=d.querySelector('.type');sel.value=type;d.querySelector('.cls').value=cls;
+  const draw=()=>d.querySelector('.fields').innerHTML=Object.entries(TYPES[sel.value].f).map(([k,[l,val]])=>`<label>${l}<input type="number" step="any" data-k="${k}" value="${val}"></label>`).join('');
+  sel.onchange=()=>{d.querySelector('.cls').value='';draw()};draw();
+  d.querySelector('button').onclick=()=>d.remove();
+  $('sources').appendChild(d);
+}
+function calcWACC(){
+  const t=num($('tax').value),rows=[],errs=[];lastWACC=null;
+  if(!(t>=0&&t<100))errs.push('Enter a tax rate from 0 to below 100.');
+  document.querySelectorAll('.src').forEach((d,i)=>{
+    const type=d.querySelector('.type').value,def=TYPES[type],amt=num(d.querySelector('.amt').value),v={};
+    d.querySelectorAll('[data-k]').forEach(x=>v[x.dataset.k]=num(x.value));
+    const c=d.querySelector('.cls').value;
+    if(c!==def.c)errs.push(`Source ${i+1}: ${c?'classification is incorrect, try again':'select a classification'}.`);
+    const k=cost(type,v,t);
+    if(!(amt>0)||!Number.isFinite(k)||Object.values(v).some(Number.isNaN))errs.push(`Source ${i+1}: check the amount and details.`);
+    rows.push({n:def.n,c:def.c,amt,k});
+  });
+  if(!rows.length)errs.push('Add at least one source.');
+  if(errs.length){$('out1').innerHTML=`<div class="card bad err">${errs.join('<br>')}</div>`;return}
+  const total=rows.reduce((s,r)=>s+r.amt,0);
+  lastWACC=rows.reduce((s,r)=>s+r.k*r.amt/total,0);
+  const share=c=>rows.filter(r=>r.c===c).reduce((s,r)=>s+r.amt,0)/total;
+  const debt=share('Debt');
+  $('out1').innerHTML=`<div class="card scroll"><table><tr><th>Source</th><th>Class</th><th>Amount</th><th>Weight</th><th>Cost</th><th>Weighted cost</th></tr>
+  ${rows.map(r=>`<tr><td>${r.n}</td><td>${r.c}</td><td>${rs(r.amt)}</td><td>${pct(r.amt/total)}</td><td>${pct(r.k)}</td><td>${pct(r.k*r.amt/total)}</td></tr>`).join('')}
+  <tr><th>Total</th><th></th><th>${rs(total)}</th><th>100%</th><th></th><th>${pct(lastWACC)}</th></tr></table></div>
+  <div class="grid"><div class="kpi">WACC<b>${pct(lastWACC)}</b></div><div class="kpi">Equity share<b>${pct(share('Equity'))}</b></div><div class="kpi">Preference share<b>${pct(share('Preference'))}</b></div><div class="kpi">Debt share<b>${pct(debt)}</b></div></div>
+  <div class="card ${debt>.6?'bad':'good'}" style="margin-top:12px">${debt>.6?'Debt is above 60% of capital: financial risk is high. Consider more equity or retained earnings.':debt<.2?'Debt is low. Moderate borrowing may reduce WACC through the tax shield if earnings can cover interest.':'The debt mix is moderate. Continue to monitor interest coverage.'} (Thresholds are rules of thumb and vary by industry.)</div>`;
+}
+
+/* ---------- Tab 2 ---------- */
+const SAMPLE=[250000,300000,350000,300000,250000];
+function drawFlows(){
+  const n=Math.min(30,Math.max(1,Math.floor(num($('yrs').value))||1));
+  const old=[...document.querySelectorAll('.cf')].map(x=>x.value);
+  $('flows').innerHTML=Array.from({length:n},(_,i)=>`<label>Cash flow, year ${i+1}<input class="cf" type="number" value="${old[i]??SAMPLE[i]??250000}"></label>`).join('');
+}
+$('yrs').onchange=drawFlows;
+function useWACC(){
+  if(lastWACC===null)calcWACC();
+  if(lastWACC===null)return alert('Fix the inputs in Tab 1 first.');
+  $('rate').value=(lastWACC*100).toFixed(2);
+}
+const npv=(r,I,cf)=>cf.reduce((s,c,i)=>s+c/Math.pow(1+r,i+1),-I);
+function irr(I,cf){
+  let lo=-0.99,hi=10;
+  if(npv(lo,I,cf)*npv(hi,I,cf)>0)return null;
+  for(let i=0;i<200;i++){const m=(lo+hi)/2;npv(lo,I,cf)*npv(m,I,cf)<=0?hi=m:lo=m}
+  return (lo+hi)/2;
+}
+function payback(I,cf){
+  let cum=-I;
+  for(let i=0;i<cf.length;i++){
+    if(cf[i]>0&&cum+cf[i]>=0)return i+(-cum)/cf[i];
+    cum+=cf[i];
+  }
+  return null;
+}
+function appraise(I,S,r,op){
+  const n=op.length,cf=op.slice();cf[n-1]+=S;
+  const disc=cf.map((c,i)=>c/Math.pow(1+r,i+1));
+  const N=npv(r,I,cf);
+  const profit=(op.reduce((a,b)=>a+b,0)-(I-S))/n;
+  const signs=[-I,...cf].filter(x=>x!==0).map(Math.sign);
+  const changes=signs.filter((s,i)=>i&&s!==signs[i-1]).length;
+  return {cf,disc,npv:N,pi:(N+I)/I,irr:changes===1?irr(I,cf):null,changes,pb:payback(I,cf),dpb:payback(I,disc),arr:profit/((I+S)/2)};
+}
+function calcCB(){
+  const I=num($('inv').value),S=num($('sal').value),r=num($('rate').value)/100,
+    mp=num($('maxpb').value),ta=num($('tarr').value)/100,op=[...document.querySelectorAll('.cf')].map(x=>num(x.value));
+  if(!(I>0)||!(S>=0)||!(r>-1)||[mp,ta,...op].some(Number.isNaN)){$('out2').innerHTML='<div class="card bad err">Fill all fields. Investment must be above 0 and salvage cannot be negative.</div>';return}
+  const a=appraise(I,S,r,op),yr=x=>x===null?'Not recovered':x.toFixed(2)+' years';
+  const tests=[
+    ['Net Present Value',rs(a.npv),a.npv>0,'NPV > 0'],
+    ['Internal Rate of Return',a.irr===null?'Not available':pct(a.irr),a.irr===null?null:a.irr>r,'IRR > discount rate'],
+    ['Profitability Index',a.pi.toFixed(2),a.pi>1,'PI > 1'],
+    ['Payback Period',yr(a.pb),a.pb!==null&&a.pb<=mp,`≤ ${mp} years`],
+    ['Discounted Payback',yr(a.dpb),a.dpb!==null&&a.dpb<=mp,`≤ ${mp} years`],
+    ['Accounting Rate of Return',pct(a.arr),a.arr>=ta,`≥ ${pct(ta)}`]];
+  const fails=tests.filter(x=>x[2]===false).length;
+  let cls,msg;
+  if(a.npv<=0){cls='bad';msg=a.npv<0?'REJECT: NPV is negative, so the project does not earn the required return.':'INDIFFERENT: NPV is zero.'}
+  else if(fails){cls='mid';msg=`ACCEPT WITH CAUTION: NPV is positive, but ${fails} other measure(s) miss the benchmark. Review risk and liquidity.`}
+  else{cls='good';msg='ACCEPT: NPV is positive and no available measure misses its benchmark.'}
+  let cum=-I,dcum=-I;
+  $('out2').innerHTML=`<div class="card ${cls}"><b>${msg}</b>${a.changes>1?'<br>Cash flows change sign more than once, so IRR is not shown. Rely on NPV.':''}</div>
+  <div class="card scroll"><table><tr><th>Measure</th><th>Value</th><th>Benchmark</th><th>Result</th></tr>${tests.map(x=>`<tr><td>${x[0]}</td><td>${x[1]}</td><td>${x[3]}</td><td>${x[2]===null?'—':x[2]?'✅ Pass':'❌ Fail'}</td></tr>`).join('')}</table></div>
+  <div class="card scroll"><table><tr><th>Year</th><th>Cash flow</th><th>Cumulative</th><th>Present value</th><th>Cumulative PV</th></tr>${a.cf.map((c,i)=>{cum+=c;dcum+=a.disc[i];return `<tr><td>${i+1}</td><td>${rs(c)}</td><td>${rs(cum)}</td><td>${rs(a.disc[i])}</td><td>${rs(dcum)}</td></tr>`}).join('')}</table></div>`;
+}
+
+/* ---------- Tab 3 ---------- */
+const FIELDS={
+ annual:{cons:['Raw material consumed',3650000],prod:['Production cost',5475000],cogs:['Cost of goods sold',5475000],sales:['Credit sales',7300000],pur:['Credit purchases',3650000]},
+ bal:{rm:['Raw material stock',600000],wip:['Work-in-progress',300000],fg:['Finished goods',750000],deb:['Debtors (receivables)',1200000],cash:['Cash and other current assets',200000],cred:['Creditors (unpaid suppliers)',400000],oth:['Other short-term liabilities',150000]},
+ tgt:{trm:['Raw material days',45],twip:['WIP days',15],tfg:['Finished goods days',30],tdcp:['Debtor days',45],tcpp:['Creditor days',45],int:['Cost of short-term funds %',11],buf:['Safety margin %',10]}
+};
+for(const [box,o] of Object.entries(FIELDS))$(box).innerHTML=Object.entries(o).map(([k,[l,v]])=>`<label>${l}<input id="${k}" type="number" min="0" value="${v}"></label>`).join('');
+function calcWC(){
+  const v={};for(const o of Object.values(FIELDS))for(const k in o)v[k]=num($(k).value);
+  if(Object.values(v).some(x=>!(x>=0))||['cons','prod','cogs','sales','pur'].some(k=>v[k]===0)){$('out3').innerHTML='<div class="card bad err">Fill all fields with non-negative values. Annual figures must be above 0.</div>';return}
+  const d=(b,a)=>b/a*365;
+  const rm=d(v.rm,v.cons),wip=d(v.wip,v.prod),fg=d(v.fg,v.cogs),inv=rm+wip+fg,dcp=d(v.deb,v.sales),cpp=d(v.cred,v.pur),gross=inv+dcp,net=gross-cpp;
+  const ca=v.rm+v.wip+v.fg+v.deb+v.cash,cl=v.cred+v.oth,nwc=ca-cl,need=nwc+Math.max(nwc,0)*v.buf/100;
+  const tips=[];let freed=0;
+  const check=(days,target,perDay,high,text)=>{
+    if(high?days>target:days<target){const x=Math.abs(days-target)*perDay/365;freed+=x;tips.push(`<li>${text} Moving from ${days.toFixed(0)} to ${target} days frees about <b>${rs(x)}</b>.</li>`)}
+  };
+  check(rm,v.trm,v.cons,true,'<b>Raw material:</b> use ABC analysis, EOQ and reorder levels; order smaller lots from reliable suppliers.');
+  check(wip,v.twip,v.prod,true,'<b>Work-in-progress:</b> remove bottlenecks, balance the production line and cut rework.');
+  check(fg,v.tfg,v.cogs,true,'<b>Finished goods:</b> improve demand forecasting, produce to order and clear slow-moving stock.');
+  check(dcp,v.tdcp,v.sales,true,'<b>Debtors:</b> check customer credit, invoice promptly, follow up by ageing, offer early-payment discounts or use TReDS/factoring.');
+  check(cpp,v.tcpp,v.pur,false,'<b>Creditors:</b> negotiate longer credit terms, without delaying beyond agreed or legal limits.');
+  if(ca<cl)tips.push('<li><b>Liquidity risk:</b> current liabilities exceed current assets. Arrange long-term funds.</li>');
+  if(!tips.length)tips.push('<li>All periods meet your targets. Keep monitoring them monthly.</li>');
+  const k=(l,x)=>`<div class="kpi">${l}<b>${x}</b></div>`,days=x=>x.toFixed(1)+' days';
+  $('out3').innerHTML=`<div class="card"><div class="grid">
+  ${k('Raw material holding',days(rm))}${k('WIP period',days(wip))}${k('Finished goods holding',days(fg))}${k('Inventory holding period',days(inv))}
+  ${k('Debtors collection period',days(dcp))}${k('Creditors payment period',days(cpp))}${k('Gross operating cycle',days(gross))}${k('Net working capital cycle',days(net))}
+  ${k('Current assets',rs(ca))}${k('Current liabilities',rs(cl))}${k('Net working capital',rs(nwc))}${k('Requirement with safety margin',rs(need))}
+  ${k('Current ratio',cl?(ca/cl).toFixed(2):'—')}</div></div>
+  <div class="card ${freed?'mid':'good'}"><h3>Recommendations</h3><ul>${tips.join('')}</ul>${freed?`<p>Potential cash released: <b>${rs(freed)}</b>; estimated annual financing saving: <b>${rs(freed*v.int/100)}</b>.</p>`:''}</div>`;
+}
+
+addSource('eq_div',500000,'Equity');
+addSource('pref_r',100000,'Preference');
+addSource('deb_r',400000,'Debt');
+drawFlows();calcWACC();calcCB();calcWC();
+</script>
+</body>
+</html>
